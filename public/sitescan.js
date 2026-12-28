@@ -29,9 +29,9 @@ ru:{
  start:'Проверяю {u} …',
  wait:['Google открывает сайт как телефон','Замеряю скорость загрузки','Смотрю картинки и код','Проверяю, видит ли сайт Google','Проверяю удобство для людей','Ищу ошибки','Собираю отчёт','Ещё немного — Google думает'],
  down:'Google не смог открыть сайт. Возможно, он выключен или закрыт от проверок.',
- quota:'Google сейчас перегружен проверками. Попробуйте через минуту.',
- fail:'Google не смог проверить сайт. Попробуйте ещё раз.',
- slowNet:'Google не ответил за 90 секунд. Попробуйте ещё раз.',
+ quota:'Google сейчас перегружен проверками. Попробуй через минуту.',
+ fail:'Google не смог проверить сайт. Попробуй ещё раз.',
+ slowNet:'Google не ответил за 90 секунд. Попробуй ещё раз.',
  keybad:'Бот настроен неправильно: ключ Google не работает. Напиши Серджио.',
  nokey:'Бот ещё настраивается: ключ Google не подключён. Введи demo — покажу пример.',
  limit:'С этого устройства уже {n} проверок за час. Напиши Серджио — проверим вручную.',
@@ -188,7 +188,7 @@ async function line(segs,speed){
     var s=segs[i];
     if(s.bar!=null){var m=document.createElement('span');m.className='ss-m '+(s.c||'');var b=document.createElement('i');m.appendChild(b);el.appendChild(m);
       if(fast||RM||speed===0)b.style.width=s.bar+'%';else(function(b,w){setTimeout(function(){b.style.width=w+'%';},40);})(b,s.bar);continue;}
-    if(s.img){var im=document.createElement('img');im.className='ss-shot';im.src=s.img;im.alt=s.alt||'';el.appendChild(im);scroll();continue;}
+    if(s.img){var im=document.createElement('img');im.className='ss-shot';im.onload=scroll;im.src=s.img;im.alt=s.alt||'';el.appendChild(im);scroll();continue;}
     var sp=document.createElement('span');if(s[1])sp.className=s[1];el.appendChild(sp);
     var txt=String(s[0]);plain+=txt;
     if(fast||RM||speed===0){sp.textContent=txt;}
@@ -456,7 +456,7 @@ async function report(r,host,note){
     await line([t.approx,'d']);
   }
   gap();
-  var good=avg>=90&&(sc.perf==null||sc.perf>=90);
+  var good=avg>=90&&(sc.perf==null||sc.perf>=90)&&!gs.length;
   await line([sc.perf!=null&&sc.perf<50?t.vBad:good?t.vGood:t.vMid,'b']);
   gap();
   await line([['> ','d'],[good?t.offerGood:t.offer]]);

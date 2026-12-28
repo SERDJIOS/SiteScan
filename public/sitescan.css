@@ -23,7 +23,7 @@
 .ss:focus{outline:0}
 .ss-rain{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity 2.5s}
 .ss.lit .ss-rain{opacity:.22}
-.ss-win{position:relative;height:100%;overflow-y:auto;padding:22px 26px 40px;overscroll-behavior:contain;scrollbar-color:#123d26 transparent;cursor:text}
+.ss-win{position:relative;box-sizing:border-box;height:100%;overflow-y:auto;padding:22px 26px 40px;overscroll-behavior:contain;scrollbar-color:#123d26 transparent;cursor:text}
 .ss-out{font-size:16px;line-height:1.75;text-shadow:none}
 .ss-l{min-height:1.75em;white-space:pre-wrap;word-break:break-word}
 .ss .d{color:var(--ss-d);text-shadow:none}.ss .w{color:var(--ss-w);text-shadow:none}.ss .r{color:var(--ss-r);text-shadow:none}
