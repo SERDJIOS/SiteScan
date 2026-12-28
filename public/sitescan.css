@@ -1,0 +1,78 @@
+/* SH-bot / SiteScan: green terminal that checks a website with Google PageSpeed */
+:root{--ss-g:#06b405;--ss-d:#058a06;--ss-w:#ffcf5a;--ss-r:#ff6b6b;--ss-bg:#020604;--ss-mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono","Courier New",monospace}
+
+/* Mini terminal inside the Projects card */
+.bot-term{position:relative;width:100%;max-width:560px;border:1px solid rgba(6,180,5,.28);border-radius:14px;background:#030806;box-shadow:0 24px 64px rgba(0,0,0,.5),0 0 40px rgba(6,180,5,.10);overflow:hidden;text-align:left;cursor:pointer}
+.bot-term::after{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px);content:"";pointer-events:none}
+.bot-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;border-bottom:1px solid rgba(6,180,5,.16);background:#07110c;color:#5fbf86;font:600 12px var(--ss-mono);letter-spacing:.04em}
+.bot-bar i{width:10px;height:10px;border-radius:50%;background:#1d3b2a}
+.bot-bar b{display:flex;align-items:center;gap:6px;margin-left:auto;font-weight:600}
+.bot-bar b::before{width:7px;height:7px;border-radius:50%;background:var(--ss-g);content:""}
+.bot-term pre{min-height:16.5em;margin:0;padding:20px 22px 24px;color:var(--ss-g);font:14px/1.75 var(--ss-mono);white-space:pre-wrap;text-shadow:none}
+.bot-term .d{color:var(--ss-d);text-shadow:none}.bot-term .w{color:var(--ss-w);text-shadow:none}.bot-term .r{color:var(--ss-r);text-shadow:none}
+.bot-term .c{display:inline-block;width:9px;height:17px;margin-left:2px;vertical-align:-3px;background:var(--ss-g);animation:ssBlink 1s steps(1) infinite}
+.project-copy .links .run{padding:10px 16px;border:1px solid var(--ss-g);border-radius:999px;background:var(--ss-g);color:#04130a;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.project-copy .links .run:focus-visible{outline:2px solid var(--ss-g);outline-offset:3px}
+.eyebrow.live::before{background:var(--ss-g)}
+.bot-note{margin-top:14px;color:var(--mute,#A08DC4);font-size:13px}
+@media(max-width:900px){.bot-term pre{min-height:0;padding:16px;font-size:12.5px}}
+
+/* Full-screen terminal: black screen, green text from the top-left corner. No window, no buttons. */
+.ss{position:fixed;inset:0;z-index:9999;background:#000;color:var(--ss-g);font-family:var(--ss-mono);animation:ssDark 1s ease-out both}
+.ss[hidden]{display:none}
+.ss:focus{outline:0}
+.ss-rain{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity 2.5s}
+.ss.lit .ss-rain{opacity:.22}
+.ss-win{position:relative;height:100%;overflow-y:auto;padding:22px 26px 40px;overscroll-behavior:contain;scrollbar-color:#123d26 transparent;cursor:text}
+.ss-out{font-size:16px;line-height:1.75;text-shadow:none}
+.ss-l{min-height:1.75em;white-space:pre-wrap;word-break:break-word}
+.ss .d{color:var(--ss-d);text-shadow:none}.ss .w{color:var(--ss-w);text-shadow:none}.ss .r{color:var(--ss-r);text-shadow:none}
+.ss .nw{white-space:nowrap}
+.ss .b{font-weight:700}.ss .u{color:var(--ss-g)}.ss .big{display:inline-block;margin:6px 0;font-size:clamp(22px,3.4vw,30px);font-weight:700;line-height:1.25}
+.ss .intro{font-size:clamp(19px,2.2vw,24px)}
+.ss .intro.big{font-size:clamp(28px,4.4vw,46px);font-weight:700;line-height:1.3}
+.ss .ss-l.typing::after{display:inline-block;width:.6em;height:1.15em;margin-left:2px;vertical-align:-.18em;background:var(--ss-g);content:""}
+.ss-m{display:inline-block;width:120px;height:9px;margin:0 10px 0 8px;border-radius:2px;background:rgba(6,180,5,.12);vertical-align:1px;overflow:hidden}
+.ss-m i{display:block;width:0;height:100%;background:currentColor;box-shadow:0 0 10px currentColor;transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.ss-shot{display:block;width:150px;margin:8px 0 4px;border:1px solid rgba(6,180,5,.35);filter:grayscale(.2) sepia(.35) hue-rotate(70deg) saturate(1.4) brightness(.95);box-shadow:0 0 24px rgba(6,180,5,.18)}
+/* Actions look like terminal text: [ Message on Telegram ] */
+.ss-act{display:flex;flex-wrap:wrap;gap:4px 22px;margin:10px 0 6px}
+.ss-act a,.ss-act button{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--ss-g);font:inherit;font-size:16px;font-weight:700;text-decoration:none;text-shadow:none;cursor:pointer}
+.ss-act a::before,.ss-act button::before{content:"[\00a0"}.ss-act a::after,.ss-act button::after{content:"\00a0]"}
+.ss-act .p{color:#b6ffd3}
+.ss-act a:hover,.ss-act button:hover{background:var(--ss-g);color:#000;text-shadow:none}
+.ss a:focus-visible,.ss button:focus-visible{outline:2px solid var(--ss-g);outline-offset:3px}
+/* Input line: hidden real field + echoed text + blinking block cursor */
+.ss-in{display:flex;align-items:center;gap:10px;min-height:1.75em;font-size:16px;text-shadow:none}
+.ss-in[hidden]{display:none}
+.ss-in label{flex:none}
+.ss.dark .ss-in{font-size:clamp(19px,2.2vw,24px)}
+.ss.dark .ss-in label{display:none}
+.ss-fld{position:relative;display:flex;flex:1;align-items:center;min-width:0;min-height:1.75em;overflow:hidden}
+.ss-echo{overflow:hidden;color:var(--ss-g);white-space:pre}
+.ss-cur{flex:none;display:inline-block;width:.6em;height:1.15em;margin-left:2px;background:var(--ss-g);animation:ssBlink 1.05s steps(1) infinite}
+.ss-fld input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;color:transparent;font:inherit;font-size:16px;caret-color:transparent;opacity:0;outline:0}
+.ss-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Light-up after the first Enter */
+.ss-flash{position:absolute;inset:0;background:radial-gradient(ellipse at 30% 20%,rgba(120,255,170,.4),rgba(6,180,5,.08) 45%,transparent 75%);opacity:0;pointer-events:none}
+.ss.lit .ss-flash{animation:ssFlash .9s ease-out}
+.ss.lit .ss-out{animation:ssOn 1s ease-out}
+/* Wrong address: "Error 404. Page not found." typed in the corner like the intro, then it falls with the rain */
+.ss-err{position:absolute;top:0;left:0;right:0;z-index:2;padding:22px 26px;pointer-events:none}
+.ss.crash .ss-out,.ss.crash .ss-in{opacity:0;transition:opacity .15s}
+.ss.storm .ss-rain{opacity:.9;transition:opacity .2s}
+.ss-fall{display:inline-block;white-space:pre;animation:ssFall var(--d,.9s) cubic-bezier(.55,0,1,.45) var(--w,0s) forwards}
+@keyframes ssFall{to{transform:translateY(110vh) rotate(var(--r,20deg));opacity:0}}
+@keyframes ssDark{from{background-color:rgba(0,0,0,0)}to{background-color:#000}}
+@keyframes ssFlash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+@keyframes ssOn{0%{filter:brightness(2)}100%{filter:none}}
+@keyframes ssBlink{50%{opacity:0}}
+@media(max-width:640px){
+ .ss-win{padding:16px 16px 32px}
+ .ss-err{padding:16px}
+ .ss-out,.ss-in,.ss-act a,.ss-act button{font-size:14px}
+ .ss .intro,.ss.dark .ss-in{font-size:19px}
+ .ss .intro.big{font-size:30px}
+ .ss-m{width:64px;margin:0 6px}
+}
+@media(prefers-reduced-motion:reduce){.ss,.ss.lit .ss-out,.ss.lit .ss-flash,.ss-cur,.bot-term .c{animation:none}.ss-rain,.ss-m i{transition:none}}
