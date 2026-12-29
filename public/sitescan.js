@@ -232,10 +232,12 @@ function actions(btns){
     el.textContent=b.t;if(b.p)el.className='p';d.appendChild(el);});
   out.appendChild(d);scroll();return d;
 }
-// Link into the SiteScan Telegram bot; the checked site rides along as the start parameter.
-function botLink(host){
+// Link into the SiteScan Telegram bot; the checked site rides along as the start parameter,
+// plus `ref` from the AI tester, so the bot's full analysis reuses this check's screenshot and scores.
+function botLink(host,ref){
   if(!BOT)return '';
   var p=host?'s_'+String(host).replace(/\./g,'_'):'';
+  if(p&&ref&&/^[0-9a-f]{12}$/.test(ref)&&p.length+14<=64)p+='__'+ref;
   if(p.length>64||!/^[A-Za-z0-9_-]*$/.test(p))p='';
   return 'https://t.me/'+BOT+(p?'?start='+p:'');
 }
@@ -352,6 +354,7 @@ async function aiBlock(aiP,r,host){
   var done=false,res=null,t0=Date.now(),i=0,fr='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
   if(aiP&&aiP.then)aiP.then(function(x){res=x;done=true;});else{res=aiP;done=true;}
   while(!done){el.textContent=(RM?'…':fr[i++%fr.length])+' '+t.ai.h+' · '+Math.floor((Date.now()-t0)/1000)+' s';scroll();await sleep(200);}
+  if(res&&res.ref)r.ref=res.ref;
   var ai=res&&res.ai;
   if(!ai){el.className='ss-l d';el.textContent=t.ai.no;return;}
   if(!r.ai){r.ai=ai;cachePut(host,r);}
@@ -530,7 +533,7 @@ async function report(r,host,note,aiP,q){
   await line([['> ','d'],[good?t.offerGood:t.offer]]);
   if(API||r.ai){gap();await line([t.ai.lock,'d']);}
   if(q&&q.left!=null)await line([f(t.left,{n:q.left,m:q.max||3}),'d']);
-  actions([{t:t.bFull,href:botLink(host),p:1},{t:t.bAgain,fn:again},{t:t.bPrice,fn:function(){run('price');}}]);
+  actions([{t:t.bFull,href:botLink(host,r.ref),p:1},{t:t.bAgain,fn:again},{t:t.bPrice,fn:function(){run('price');}}]);
 }
 function avgOf(sc){var a=[sc.perf,sc.seo,sc.a11y,sc.bp].filter(function(x){return x!=null;});return a.length?a.reduce(function(s,x){return s+x;},0)/a.length:0;}
 
