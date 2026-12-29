@@ -1,13 +1,13 @@
 // SiteScan server (Cloudflare Worker)
 //
 //   POST /check  counts free checks per visitor (hashed IP), 3 per 30 days
+//   POST /psi    asks Google PageSpeed for a counted check (the key stays here)
 //   POST /ai     AI tester: Claude looks at the page screenshot + page text
 //   POST /tg     Telegram bot webhook: full-analysis requests and messages
 //   POST /tg-setup  owner only: reads the bot name and the latest chats, then connects the webhook
 //   POST /full-test owner only: the bot's full analysis of a site, without sending it
 //
-// The website keeps calling Google PageSpeed itself; this server only guards
-// the limit, holds the Claude key and runs the bot.
+// All keys live here as Worker secrets; the website never sees them.
 
 import Anthropic from "@anthropic-ai/sdk";
 
@@ -35,6 +35,7 @@ export default {
     try { body = JSON.parse(await req.text()); } catch { return json({ error: "body" }, 400, cors); }
     try {
       if (url.pathname === "/check") return json(await check(req, env, body), 200, cors);
+      if (url.pathname === "/psi") return await psi(req, env, body, cors);
       if (url.pathname === "/ai") return json(await aiTest(req, env, body), 200, cors);
     } catch (e) {
       console.error(url.pathname, e && e.message);
@@ -79,6 +80,25 @@ async function check(req, env, body) {
   await env.KV.put(key, JSON.stringify(rec), { expiration: Math.max(expires, Math.floor(now / 1000) + 120) });
   await ticket();
   return { ok: true, left: max - rec.n, max };
+}
+
+/* ============ Google PageSpeed ============ */
+
+// Errors look like Google's own, { error: { message } }, so the website reads both the same way
+async function psi(req, env, body, cors) {
+  const fail = (status, message) => json({ error: { message } }, status, cors);
+  const host = cleanHost(body.host);
+  let page;
+  try { page = new URL(String(body.url || "")); } catch { return fail(400, "bad url"); }
+  if (!host || page.hostname !== host || !/^https?:$/.test(page.protocol)) return fail(400, "bad url");
+  // Only right after a counted check of this site (or the owner's device)
+  if (!isOwner(env, body) && !(await env.KV.get(`a:${await visitor(req, env)}:${host}`))) return fail(401, "no ticket");
+  if (!env.PAGESPEED_KEY) return fail(503, "API key is not set");
+
+  const q = new URLSearchParams({ url: page.origin + page.pathname, strategy: "mobile", locale: LANGS[body.lang] ? body.lang : "en" });
+  for (const c of ["performance", "seo", "accessibility", "best-practices"]) q.append("category", c);
+  const r = await fetch("https://www.googleapis.com/pagespeedonline/v5/runPagespeed?" + q, { headers: { "X-Goog-Api-Key": env.PAGESPEED_KEY } });
+  return new Response(r.body, { status: r.status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
 /* ============ AI tester ============ */

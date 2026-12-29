@@ -29,7 +29,7 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-dTCHBaeCQKoGTTROMc3UrNvu7rWSINHf1CsBns23QYQ='; img-src 'self' data:; connect-src https://www.googleapis.com https://dns.google https://sitescan-api.zeus122127.workers.dev; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+            "value": "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-dTCHBaeCQKoGTTROMc3UrNvu7rWSINHf1CsBns23QYQ='; img-src 'self' data:; connect-src https://dns.google https://sitescan-api.zeus122127.workers.dev; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
           },
           {
             "key": "Strict-Transport-Security",

@@ -4,9 +4,8 @@
 'use strict';
 
 /* ===== Settings ===== */
-// Google PageSpeed API key. Free. Restrict it in Google Cloud to this site's address and to the PageSpeed API only.
-var KEY='AIzaSyAFZpJk26TWWB8fFNglBzYTWxgE3kMF3U0';
-// SiteScan server (Cloudflare Worker): free-check limit + AI tester. Empty = run without it.
+// SiteScan server (Cloudflare Worker): asks Google PageSpeed, keeps the free-check limit, runs the AI tester.
+// It holds every key; never put one in this file, visitors can read it.
 var API=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]dev\b/.test(location.search)?'http://localhost:8787':'https://sitescan-api.zeus122127.workers.dev';
 // SiteScan Telegram bot (username without @): full-report requests and messages.
 var BOT='sitescan_check_bot';
@@ -14,7 +13,7 @@ var BOT='sitescan_check_bot';
 var PRICE={speed:100,seo:80,mobile:120,a11y:80,tech:60,site:450,multi:1000,shop:1000,app:500};
 // On the standalone SiteScan site, "home" is the portfolio on its own domain.
 var HOME=/^sitescan-/.test(location.hostname)?'https://skyaiandme.web.app/':'/';
-var PER_HOUR=5, CACHE_MS=864e5;
+var CACHE_MS=864e5;
 
 var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -304,12 +303,6 @@ function norm(s){
   if(/^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(h)||/\.(local|internal|lan)$/.test(h))return null;
   return {url:u.protocol+'//'+h+(u.pathname||'/'),host:h};
 }
-function hits(add){
-  var now=Date.now(),a=[];
-  try{a=JSON.parse(localStorage.getItem('ss:hits')||'[]').filter(function(x){return now-x<36e5;});}catch(e){}
-  if(add){a.push(now);try{localStorage.setItem('ss:hits',JSON.stringify(a));}catch(e){}}
-  return a.length;
-}
 function cacheGet(h){try{var o=JSON.parse(localStorage.getItem('ss:c:'+h)||'null');if(o&&Date.now()-o.at<CACHE_MS)return o;}catch(e){}return null;}
 function cachePut(h,r){try{localStorage.setItem('ss:c:'+h,JSON.stringify(r));}catch(e){try{var c=Object.assign({},r);delete c.shot;localStorage.setItem('ss:c:'+h,JSON.stringify(c));}catch(e2){}}}
 
@@ -319,17 +312,11 @@ async function scan(input){
   var cached=cacheGet(n.host);
   if(cached){await line(f(t.start,{u:n.host}));await report(cached,n.host,f(t.cached,{t:new Date(cached.at).toLocaleString(lang)}));return;}
   if(await noSuchDomain(n.host)){await problem('nf',n.host);return;}
-  if(!KEY){await line(f(t.start,{u:n.host}));await line([t.nokey,'w']);return;}
-  var q=null;
-  if(API){
-    q=await api('/check',{host:n.host,k:ownerKey()});
-    if(q&&q.limit){await limitScreen(q,n.host);return;}
-  }else{
-    var used=hits(false);if(used>=PER_HOUR){await line([f(t.limit,{n:used}),'w']);actions([{t:t.bTg,href:botLink(n.host),p:1}]);return;}
-    hits(true);
-  }
+  if(!API){await line(f(t.start,{u:n.host}));await line([t.nokey,'w']);return;}
+  var q=await api('/check',{host:n.host,k:ownerKey()});
+  if(q&&q.limit){await limitScreen(q,n.host);return;}
   await line(f(t.start,{u:n.host}));
-  var res=await psiWithProgress(n.url);
+  var res=await psiWithProgress(n);
   if(res.err){await problem(res.err,n.host);return;}
   var r=analyze(res.data);r.at=Date.now();cachePut(n.host,r);
   var aiP=q&&q.ok?api('/ai',{host:n.host,url:n.url,lang:lang,k:ownerKey(),sc:r.sc,issues:issueTexts(r),shot:r.shot||''},45000):null;
@@ -369,12 +356,10 @@ async function showAi(ai,el){
   if(ai.first_fix)await line([[t.ai.first,'b'],[String(ai.first_fix)]]);
 }
 
-async function psiWithProgress(url){
-  var api='https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url='+encodeURIComponent(url)+'&strategy=mobile&locale='+lang+
-    '&category=performance&category=seo&category=accessibility&category=best-practices&key='+encodeURIComponent(KEY);
+async function psiWithProgress(n){
   var ctl=window.AbortController?new AbortController():null,timer=setTimeout(function(){if(ctl)ctl.abort();},90000);
   var done=false,result=null;
-  var p=fetch(api,ctl?{signal:ctl.signal}:{}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+  var p=fetch(API+'/psi',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({host:n.host,url:n.url,lang:lang,k:ownerKey()}),signal:ctl?ctl.signal:undefined}).then(function(r){return r.json().catch(function(){return {};}).then(function(j){
       if(!r.ok)return {err:classify(r.status,(j.error&&j.error.message)||'')};
       if(j.lighthouseResult&&j.lighthouseResult.runtimeError&&j.lighthouseResult.runtimeError.code&&j.lighthouseResult.runtimeError.code!=='NO_ERROR')
         return {err:classify(200,j.lighthouseResult.runtimeError.code+' '+(j.lighthouseResult.runtimeError.message||''))};

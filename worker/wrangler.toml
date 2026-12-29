@@ -21,6 +21,7 @@ FREE_LEADS = "20"
 ALLOWED_ORIGINS = "https://sitescan-app.web.app,https://sitescan-app.firebaseapp.com,https://skyaiandme.web.app,https://skyaiandme.firebaseapp.com,https://sitescan-serjio.web.app,https://sitescan-serjio.firebaseapp.com,https://flyaiandme.web.app,https://flyaiandme.firebaseapp.com,http://localhost:8765,http://localhost:8766"
 
 # Secrets (set with `wrangler secret put NAME`, never stored in this file):
+#   PAGESPEED_KEY      Google key, restricted to the PageSpeed Insights API
 #   ANTHROPIC_API_KEY  Claude key from console.anthropic.com
 #   SALT               random string used to hash visitor IPs
 #   OWNER_KEY          lets the owner's own device skip the free-check limit
