@@ -1,0 +1,29 @@
+name = "sitescan-api"
+main = "src/index.js"
+compatibility_date = "2026-05-01"
+preview_urls = false
+compatibility_flags = ["nodejs_compat"]
+
+# Counters (free checks per visitor), AI answers cache and bot requests.
+# The id is filled in after `wrangler kv namespace create SITESCAN`.
+[[kv_namespaces]]
+binding = "KV"
+id = "1eb402241c5c4d168fcde9c407d202ee"
+
+[vars]
+# Free checks per visitor (by IP) within WINDOW_DAYS
+FREE_CHECKS = "3"
+WINDOW_DAYS = "30"
+# Hard cap of AI tester runs per day for the whole site (cost guard)
+AI_DAY_CAP = "300"
+# How many full-analysis requests are free while payment is not set up
+FREE_LEADS = "20"
+ALLOWED_ORIGINS = "https://sitescan-app.web.app,https://sitescan-app.firebaseapp.com,https://skyaiandme.web.app,https://skyaiandme.firebaseapp.com,https://sitescan-serjio.web.app,https://sitescan-serjio.firebaseapp.com,https://flyaiandme.web.app,https://flyaiandme.firebaseapp.com,http://localhost:8765,http://localhost:8766"
+
+# Secrets (set with `wrangler secret put NAME`, never stored in this file):
+#   ANTHROPIC_API_KEY  Claude key from console.anthropic.com
+#   SALT               random string used to hash visitor IPs
+#   OWNER_KEY          lets the owner's own device skip the free-check limit
+#   TG_TOKEN           Telegram bot token from @BotFather
+#   TG_SECRET          random string Telegram sends with every webhook call
+#   OWNER_ID           Telegram chat id of the owner (requests are forwarded there)

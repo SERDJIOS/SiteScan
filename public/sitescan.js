@@ -1,16 +1,19 @@
-/* SiteScan / SiteScan — checks a website with Google PageSpeed and explains the result in plain words.
-   No server and no AI: Google measures, this file translates the measurements. */
+/* SiteScan — checks a website with Google PageSpeed and explains the result in plain words.
+   Google measures; the SiteScan server (worker/) keeps the free-check limit and runs the AI tester. */
 (function(){
 'use strict';
 
 /* ===== Settings ===== */
 // Google PageSpeed API key. Free. Restrict it in Google Cloud to this site's address and to the PageSpeed API only.
 var KEY='AIzaSyAFZpJk26TWWB8fFNglBzYTWxgE3kMF3U0';
-var TG='Tr_Rlgn';
-// Price hints (EUR). Fix prices are placeholders until Serjio confirms them.
+// SiteScan server (Cloudflare Worker): free-check limit + AI tester. Empty = run without it.
+var API=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]dev\b/.test(location.search)?'http://localhost:8787':'https://sitescan-api.zeus122127.workers.dev';
+// SiteScan Telegram bot (username without @): full-report requests and messages.
+var BOT='sitescan_check_bot';
+// Price hints (EUR). Fix prices are placeholders until they are confirmed.
 var PRICE={speed:100,seo:80,mobile:120,a11y:80,tech:60,site:450,multi:1000,shop:1000,app:500};
 // On the standalone SiteScan site, "home" is the portfolio on its own domain.
-var HOME=/^sitescan-/.test(location.hostname)?'https://flyaiandme.web.app/':'/';
+var HOME=/^sitescan-/.test(location.hostname)?'https://skyaiandme.web.app/':'/';
 var PER_HOUR=5, CACHE_MS=864e5;
 
 var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,11 +23,11 @@ var T={
 ru:{
  title:'sitescan — проверка сайта',skip:'Пропустить',close:'Закрыть',
  v:'SiteScan v1.0 · данные: Google PageSpeed',boot:'Загрузка модулей',
- intro:['Доступ получен.','Ты в системе Серджио.','Я — SiteScan.','Баги, лаги, косяки — найду всё, что сливает твоих клиентов.','60 секунд. Бесплатно.','Вводи адрес.'],
+ intro:['Доступ получен.','Ты в системе SiteScan.','Баги, лаги, косяки — найду всё, что сливает твоих клиентов.','60 секунд. Бесплатно.','Вводи адрес.'],
  i404:['Ошибка 404.','Тут пусто.','Зато твой сайт я разберу по косточкам.','Вводи адрес.'],
  ask:'Напиши адрес сайта (или help):',field:'Адрес сайта или команда',
  hint:'введи help — список команд · есть секретные 🐇',
- help:[['Команды:','b'],'  <адрес>     проверить сайт, например barber-hilden.de','  price       цены на сайты и приложения','  work        мои работы','  contact     написать в Telegram','  lang de     сменить язык (ru / de / en)','  clear       очистить экран','  exit        закрыть'],
+ help:[['Команды:','b'],'  <адрес>     проверить сайт, например barber-hilden.de','  price       цены на сайты и приложения','  contact     написать в SiteScan (Telegram)','  lang de     сменить язык (ru / de / en)','  clear       очистить экран','  exit        закрыть'],
  bad:'Это не похоже на адрес сайта. Пример: barber-hilden.de',
  start:'Проверяю {u} …',
  wait:['Google открывает сайт как телефон','Замеряю скорость загрузки','Смотрю картинки и код','Проверяю, видит ли сайт Google','Проверяю удобство для людей','Ищу ошибки','Собираю отчёт','Ещё немного — Google думает'],
@@ -32,9 +35,12 @@ ru:{
  quota:'Google сейчас перегружен проверками. Попробуй через минуту.',
  fail:'Google не смог проверить сайт. Попробуй ещё раз.',
  slowNet:'Google не ответил за 90 секунд. Попробуй ещё раз.',
- keybad:'Бот настроен неправильно: ключ Google не работает. Напиши Серджио.',
+ keybad:'Бот настроен неправильно: ключ Google не работает. Напиши в SiteScan.',
  nokey:'Бот ещё настраивается: ключ Google не подключён. Введи demo — покажу пример.',
- limit:'С этого устройства уже {n} проверок за час. Напиши Серджио — проверим вручную.',
+ limit:'С этого устройства уже {n} проверок за час. Напиши в SiteScan — проверим вручную.',
+ lim:['Лимит исчерпан.','Бесплатные проверки: {n} из {n} за 30 дней.','Хочешь полный разбор своего сайта — с AI-тестом и планом исправлений?'],
+ ai:{h:'AI-тестер · смотрю сайт глазами клиента',imp:'Первое впечатление: {n}/10',first:'Исправить первым: ',no:'AI-тестер сейчас занят — попробуй позже.',lock:'🔒 Полный разбор найдёт больше: все проблемы, тест глазами клиента, план исправлений.'},
+ left:'Осталось бесплатных проверок: {n} из {m}.',
  cached:'(сохранённый результат от {t})',
  demo:'ДЕМО: это пример, а не настоящая проверка.',
  L:{perf:'Скорость на телефоне',seo:'Видимость в Google',a11y:'Удобство для людей',bp:'Надёжность и ошибки'},
@@ -47,23 +53,23 @@ ru:{
  orNew:'Или новый сайт под ключ',from:'от',approx:'Цены ориентировочные — точная после разговора.',
  vBad:'Вердикт: на телефоне сайт грузится медленно — клиенты могут уйти, не дождавшись.',
  vMid:'Вердикт: сайт неплохой, но есть что улучшить.',
+ vAi:'Вердикт: клиенту сразу непонятно, что тут предлагают и куда нажать, — он может уйти к конкурентам.',
  vGood:'Вердикт: сайт в отличной форме. Честно — улучшать почти нечего. 👍',
  offer:'Могу это исправить. Хочешь?',offerGood:'Нужен ещё один сайт или приложение? Пиши.',
- bTg:'Написать в Telegram',bAgain:'Проверить другой сайт',bPrice:'Сколько стоит сайт?',bHome:'На главную',
- msg:'Привет! SiteScan проверил мой сайт {u}: скорость {p}, Google {s}, удобство {a}. Хочу улучшить.',msgG:'Привет! SiteScan проверил мой сайт {u}: скорость {p}, Google {s}, удобство {a}. Хочу обсудить новый проект.',msg0:'Привет! Хочу сайт.',
+ bTg:'Написать в SiteScan',bFull:'Хочу полный разбор',bAgain:'Проверить другой сайт',bPrice:'Сколько стоит сайт?',bHome:'На главную',
  price:[['Цены:','b'],'  Сайт-визитка ............ 450 €','  Многостраничный сайт .... от 1 000 €','  Интернет-магазин ........ от 1 000 €','  Приложение iOS/Android .. от 500 €','  Съёмка с дрона и фото ... за доп. плату'],
- contact:'Открываю Telegram: @'+TG,work:'Открываю мои работы…',
+ contact:'Открываю Telegram…',work:'Открываю работы…',
 lang:'Язык: русский',
- S:{sudo:'Права администратора есть только у Серджио 😎',hi:'Привет-привет! Напиши адрес сайта — посмотрим, как он поживает.',coffee:'☕ Варю кофе… Готово. Пока пьёшь — проверь сайт.',matrix:'Никакой матрицы нет. Есть только твой сайт и его скорость.',rabbit:'🐇 Ты нашёл секретного кролика. Он ничего не умеет, но очень милый.',who:'Я SiteScan. Меня сделал Серджио — он делает сайты и приложения.'}
+ S:{sudo:'Права администратора есть только у создателя SiteScan 😎',hi:'Привет-привет! Напиши адрес сайта — посмотрим, как он поживает.',coffee:'☕ Варю кофе… Готово. Пока пьёшь — проверь сайт.',matrix:'Никакой матрицы нет. Есть только твой сайт и его скорость.',rabbit:'🐇 Ты нашёл секретного кролика. Он ничего не умеет, но очень милый.',who:'Я SiteScan. Нахожу всё, что мешает сайту приводить клиентов.'}
 },
 de:{
  title:'sitescan — Website-Check',skip:'Überspringen',close:'Schließen',
  v:'SiteScan v1.0 · Daten: Google PageSpeed',boot:'Module werden geladen',
- intro:['Zugriff gewährt.','Du bist in Serjios System.','Ich bin SiteScan.','Bugs, Lags, Pannen — ich finde alles, was dich Kunden kostet.','60 Sekunden. Kostenlos.','Adresse eingeben.'],
+ intro:['Zugriff gewährt.','Du bist im SiteScan-System.','Bugs, Lags, Pannen — ich finde alles, was dich Kunden kostet.','60 Sekunden. Kostenlos.','Adresse eingeben.'],
  i404:['Fehler 404.','Hier ist nichts.','Aber deine Website nehme ich auseinander.','Adresse eingeben.'],
  ask:'Gib die Adresse deiner Website ein (oder help):',field:'Website-Adresse oder Befehl',
  hint:'gib help ein — alle Befehle · es gibt geheime 🐇',
- help:[['Befehle:','b'],'  <Adresse>   Website prüfen, z. B. friseur-hilden.de','  price       Preise für Websites und Apps','  work        meine Arbeiten','  contact     auf Telegram schreiben','  lang ru     Sprache ändern (ru / de / en)','  clear       Bildschirm leeren','  exit        schließen'],
+ help:[['Befehle:','b'],'  <Adresse>   Website prüfen, z. B. friseur-hilden.de','  price       Preise für Websites und Apps','  contact     SiteScan schreiben (Telegram)','  lang ru     Sprache ändern (ru / de / en)','  clear       Bildschirm leeren','  exit        schließen'],
  bad:'Das sieht nicht wie eine Website-Adresse aus. Beispiel: friseur-hilden.de',
  start:'Prüfe {u} …',
  wait:['Google öffnet die Seite wie ein Handy','Messe die Ladezeit','Prüfe Bilder und Code','Prüfe, ob Google die Seite findet','Prüfe die Bedienbarkeit','Suche Fehler','Erstelle den Bericht','Gleich fertig — Google rechnet'],
@@ -71,9 +77,12 @@ de:{
  quota:'Google ist gerade überlastet. Bitte in einer Minute noch einmal.',
  fail:'Google konnte die Seite nicht prüfen. Bitte noch einmal versuchen.',
  slowNet:'Google hat nach 90 Sekunden nicht geantwortet. Bitte noch einmal versuchen.',
- keybad:'Der Bot ist falsch eingerichtet: Der Google-Schlüssel funktioniert nicht. Schreib Serjio.',
+ keybad:'Der Bot ist falsch eingerichtet: Der Google-Schlüssel funktioniert nicht. Schreib SiteScan.',
  nokey:'Der Bot wird noch eingerichtet: Kein Google-Schlüssel verbunden. Gib demo ein — ich zeige ein Beispiel.',
- limit:'Von diesem Gerät kamen schon {n} Prüfungen in einer Stunde. Schreib Serjio — er prüft von Hand.',
+ limit:'Von diesem Gerät kamen schon {n} Prüfungen in einer Stunde. Schreib SiteScan — wir prüfen von Hand.',
+ lim:['Limit erreicht.','Kostenlose Prüfungen: {n} von {n} in 30 Tagen.','Willst du die volle Analyse deiner Website — mit KI-Test und Plan, was zu tun ist?'],
+ ai:{h:'KI-Tester · ich sehe die Seite mit den Augen eines Kunden',imp:'Erster Eindruck: {n}/10',first:'Zuerst beheben: ',no:'Der KI-Tester ist gerade beschäftigt — versuch es später.',lock:'🔒 Die volle Analyse findet mehr: alle Probleme, Test aus Kundensicht, Plan zum Beheben.'},
+ left:'Kostenlose Prüfungen übrig: {n} von {m}.',
  cached:'(gespeichertes Ergebnis vom {t})',
  demo:'DEMO: Das ist ein Beispiel, keine echte Prüfung.',
  L:{perf:'Tempo auf dem Handy',seo:'Sichtbarkeit bei Google',a11y:'Bedienbarkeit',bp:'Zuverlässigkeit'},
@@ -86,23 +95,23 @@ de:{
  orNew:'Oder eine neue Website komplett',from:'ab',approx:'Richtpreise — der genaue Preis nach einem Gespräch.',
  vBad:'Fazit: Auf dem Handy lädt die Seite langsam — Kunden springen eventuell ab, bevor sie etwas sehen.',
  vMid:'Fazit: Die Seite ist ordentlich, aber es gibt Luft nach oben.',
+ vAi:'Fazit: Kunden verstehen nicht sofort, was angeboten wird und wo sie klicken sollen — sie gehen womöglich zur Konkurrenz.',
  vGood:'Fazit: Die Seite ist in Top-Form. Ehrlich — viel zu verbessern gibt es nicht. 👍',
  offer:'Ich kann das beheben. Interesse?',offerGood:'Brauchst du noch eine Website oder App? Schreib mir.',
- bTg:'Auf Telegram schreiben',bAgain:'Andere Seite prüfen',bPrice:'Was kostet eine Website?',bHome:'Zur Startseite',
- msg:'Hallo! SiteScan hat meine Seite {u} geprüft: Tempo {p}, Google {s}, Bedienbarkeit {a}. Ich möchte sie verbessern.',msgG:'Hallo! SiteScan hat meine Seite {u} geprüft: Tempo {p}, Google {s}, Bedienbarkeit {a}. Ich möchte ein neues Projekt besprechen.',msg0:'Hallo! Ich möchte eine Website.',
+ bTg:'SiteScan schreiben',bFull:'Volle Analyse anfragen',bAgain:'Andere Seite prüfen',bPrice:'Was kostet eine Website?',bHome:'Zur Startseite',
  price:[['Preise:','b'],'  Visitenkarten-Website ... 450 €','  Mehrseitige Website ..... ab 1 000 €','  Onlineshop .............. ab 1 000 €','  App iOS/Android ......... ab 500 €','  Drohnen- und Fotoshooting gegen Aufpreis'],
- contact:'Öffne Telegram: @'+TG,work:'Öffne meine Arbeiten…',
+ contact:'Öffne Telegram…',work:'Öffne Arbeiten…',
 lang:'Sprache: Deutsch',
- S:{sudo:'Admin-Rechte hat nur Serjio 😎',hi:'Hallo! Gib eine Adresse ein — schauen wir, wie es deiner Seite geht.',coffee:'☕ Kaffee läuft… Fertig. Prüf inzwischen deine Seite.',matrix:'Es gibt keine Matrix. Nur deine Website und ihr Tempo.',rabbit:'🐇 Du hast das geheime Kaninchen gefunden. Es kann nichts, ist aber sehr süß.',who:'Ich bin SiteScan. Gebaut von Serjio — er macht Websites und Apps.'}
+ S:{sudo:'Admin-Rechte hat nur der Erfinder von SiteScan 😎',hi:'Hallo! Gib eine Adresse ein — schauen wir, wie es deiner Seite geht.',coffee:'☕ Kaffee läuft… Fertig. Prüf inzwischen deine Seite.',matrix:'Es gibt keine Matrix. Nur deine Website und ihr Tempo.',rabbit:'🐇 Du hast das geheime Kaninchen gefunden. Es kann nichts, ist aber sehr süß.',who:'Ich bin SiteScan. Ich finde alles, was eine Website Kunden kostet.'}
 },
 en:{
  title:'sitescan — website check',skip:'Skip',close:'Close',
  v:'SiteScan v1.0 · data: Google PageSpeed',boot:'Loading modules',
- intro:['Access granted.',"You're in Serjio's system.",'I am SiteScan.','Bugs, lag, screw-ups — I find everything that costs you customers.','60 seconds. Free.','Enter the address.'],
+ intro:['Access granted.',"You're in the SiteScan system.",'Bugs, lag, screw-ups — I find everything that costs you customers.','60 seconds. Free.','Enter the address.'],
  i404:['Error 404.','Nothing here.','But I can take your website apart.','Enter the address.'],
  ask:'Enter your website address (or help):',field:'Website address or command',
  hint:'type help for commands · there are secret ones 🐇',
- help:[['Commands:','b'],'  <address>   check a site, e.g. barber-hilden.de','  price       prices for websites and apps','  work        my work','  contact     message me on Telegram','  lang ru     change language (ru / de / en)','  clear       clear the screen','  exit        close'],
+ help:[['Commands:','b'],'  <address>   check a site, e.g. barber-hilden.de','  price       prices for websites and apps','  contact     message SiteScan on Telegram','  lang ru     change language (ru / de / en)','  clear       clear the screen','  exit        close'],
  bad:'That does not look like a website address. Example: barber-hilden.de',
  start:'Checking {u} …',
  wait:['Google opens the site like a phone','Measuring load speed','Looking at images and code','Checking if Google can find it','Checking usability','Looking for errors','Putting the report together','Almost there — Google is thinking'],
@@ -110,9 +119,12 @@ en:{
  quota:'Google is overloaded with checks right now. Try again in a minute.',
  fail:'Google could not check the site. Please try again.',
  slowNet:'Google did not answer within 90 seconds. Please try again.',
- keybad:'The bot is misconfigured: the Google key does not work. Please message Serjio.',
+ keybad:'The bot is misconfigured: the Google key does not work. Please message SiteScan.',
  nokey:'The bot is still being set up: no Google key yet. Type demo to see an example.',
- limit:'This device already ran {n} checks this hour. Message Serjio — he will check by hand.',
+ limit:'This device already ran {n} checks this hour. Message SiteScan — we will check by hand.',
+ lim:['Limit reached.','Free checks: {n} of {n} in 30 days.','Want the full analysis of your website — with an AI test and a fix plan?'],
+ ai:{h:'AI tester · looking at the site like a customer',imp:'First impression: {n}/10',first:'Fix first: ',no:'The AI tester is busy right now — try later.',lock:'🔒 The full analysis finds more: every problem, a customer-eye test, a fix plan.'},
+ left:'Free checks left: {n} of {m}.',
  cached:'(saved result from {t})',
  demo:'DEMO: this is an example, not a real check.',
  L:{perf:'Speed on mobile',seo:'Visibility in Google',a11y:'Usability',bp:'Reliability'},
@@ -125,14 +137,14 @@ en:{
  orNew:'Or a complete new website',from:'from',approx:'Prices are estimates — the exact price after a short chat.',
  vBad:'Verdict: the site loads slowly on phones — customers may leave before it opens.',
  vMid:'Verdict: the site is decent, but there is room to improve.',
+ vAi:'Verdict: customers can’t tell at once what is offered or where to click — they may go to a competitor.',
  vGood:'Verdict: the site is in great shape. Honestly — there is little to improve. 👍',
  offer:'I can fix this. Interested?',offerGood:'Need another website or an app? Message me.',
- bTg:'Message on Telegram',bAgain:'Check another site',bPrice:'What does a website cost?',bHome:'Home page',
- msg:'Hi! SiteScan checked my site {u}: speed {p}, Google {s}, usability {a}. I want to improve it.',msgG:'Hi! SiteScan checked my site {u}: speed {p}, Google {s}, usability {a}. I would like to discuss a new project.',msg0:'Hi! I need a website.',
+ bTg:'Message SiteScan',bFull:'Get the full analysis',bAgain:'Check another site',bPrice:'What does a website cost?',bHome:'Home page',
  price:[['Prices:','b'],'  One-page website ........ 450 €','  Multi-page website ...... from 1 000 €','  Online store ............ from 1 000 €','  iOS/Android app ......... from 500 €','  Drone and photo shoots .. extra'],
- contact:'Opening Telegram: @'+TG,work:'Opening my work…',
+ contact:'Opening Telegram…',work:'Opening work…',
 lang:'Language: English',
- S:{sudo:'Only Serjio has admin rights 😎',hi:'Hi there! Enter a site address — let us see how it is doing.',coffee:'☕ Brewing coffee… Done. While you drink it, check your site.',matrix:'There is no matrix. Only your website and its speed.',rabbit:'🐇 You found the secret rabbit. It cannot do anything, but it is very cute.',who:'I am SiteScan, built by Serjio — he makes websites and apps.'}
+ S:{sudo:'Only the maker of SiteScan has admin rights 😎',hi:'Hi there! Enter a site address — let us see how it is doing.',coffee:'☕ Brewing coffee… Done. While you drink it, check your site.',matrix:'There is no matrix. Only your website and its speed.',rabbit:'🐇 You found the secret rabbit. It cannot do anything, but it is very cute.',who:'I am SiteScan. I find everything that costs a website its customers.'}
 }};
 
 function pickLang(){
@@ -214,13 +226,27 @@ function dots(label,w){var n=Math.max(2,w-label.length);return ' '+new Array(n+1
 function W(){return innerWidth<560?6:26;}
 function actions(btns){
   var d=document.createElement('div');d.className='ss-act';
-  btns.forEach(function(b){var el;
+  btns.filter(function(b){return !('href' in b)||b.href;}).forEach(function(b){var el;
     if(b.href){el=document.createElement('a');el.href=b.href;el.target='_blank';el.rel='noopener';}
     else{el=document.createElement('button');el.type='button';el.addEventListener('click',b.fn);}
     el.textContent=b.t;if(b.p)el.className='p';d.appendChild(el);});
   out.appendChild(d);scroll();return d;
 }
-function tgLink(msg){return 'https://t.me/'+TG+'?text='+encodeURIComponent(msg);}
+// Link into the SiteScan Telegram bot; the checked site rides along as the start parameter.
+function botLink(host){
+  if(!BOT)return '';
+  var p=host?'s_'+String(host).replace(/\./g,'_'):'';
+  if(p.length>64||!/^[A-Za-z0-9_-]*$/.test(p))p='';
+  return 'https://t.me/'+BOT+(p?'?start='+p:'');
+}
+// Calls to the SiteScan server. Plain-text body keeps it a "simple" request (no CORS preflight).
+function api(path,body,ms){
+  if(!API)return Promise.resolve(null);
+  var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort();},ms||15000);
+  return fetch(API+path,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
+    .then(function(r){return r.json();}).catch(function(){return null;}).then(function(x){clearTimeout(tm);return x;});
+}
+function ownerKey(){try{return localStorage.getItem('ss:k')||'';}catch(e){return '';}}
 
 async function task(fn){
   if(busy)return;busy=true;fast=false;form.hidden=true;
@@ -241,12 +267,13 @@ function run(raw){
     var is=function(list){return list.indexOf(w)>-1;};
     if(is(['help','?','помощь','команды','hilfe'])){await lines(t.help,6);}
     else if(is(['scan','check','проверить','проверь','prüfen','pruefen'])&&arg){await scan(arg);}
-    else if(is(['price','prices','цена','цены','прайс','preis','preise'])){await lines(t.price,6);actions([{t:t.bTg,href:tgLink(t.msg0),p:1}]);}
+    else if(is(['price','prices','цена','цены','прайс','preis','preise'])){await lines(t.price,6);actions([{t:t.bTg,href:botLink(''),p:1}]);}
     else if(is(['work','works','projects','работы','проекты','arbeiten','projekte'])){await line(t.work);await sleep(400);openWork();}
-    else if(is(['contact','контакт','контакты','kontakt','telegram','tg'])){await line(t.contact);window.open(tgLink(t.msg0),'_blank','noopener');}
+    else if(is(['contact','контакт','контакты','kontakt','telegram','tg'])){if(BOT){await line(t.contact);window.open(botLink(''),'_blank','noopener');}else await line(t.S.who);}
     else if(w==='lang'&&T[arg]){setLang(arg);await line(t.lang);}
     else if(is(['clear','cls','очистить'])){out.innerHTML='';}
     else if(is(['exit','quit','close','выход','закрыть','beenden'])){close();}
+    else if(w==='owner'&&arg){try{localStorage.setItem('ss:k',c.split(/\s+/)[1]);}catch(e){}await line('ok');}
     else if(w==='demo'){await demo();}
     else if(is(['sudo','root','admin'])){await line(t.S.sudo);}
     else if(is(['hi','hello','hey','привет','hallo','moin','servus'])){await line(t.S.hi);}
@@ -291,13 +318,52 @@ async function scan(input){
   if(cached){await line(f(t.start,{u:n.host}));await report(cached,n.host,f(t.cached,{t:new Date(cached.at).toLocaleString(lang)}));return;}
   if(await noSuchDomain(n.host)){await problem('nf',n.host);return;}
   if(!KEY){await line(f(t.start,{u:n.host}));await line([t.nokey,'w']);return;}
-  var used=hits(false);if(used>=PER_HOUR){await line([f(t.limit,{n:used}),'w']);actions([{t:t.bTg,href:tgLink(t.msg0),p:1}]);return;}
-  hits(true);
+  var q=null;
+  if(API){
+    q=await api('/check',{host:n.host,k:ownerKey()});
+    if(q&&q.limit){await limitScreen(q,n.host);return;}
+  }else{
+    var used=hits(false);if(used>=PER_HOUR){await line([f(t.limit,{n:used}),'w']);actions([{t:t.bTg,href:botLink(n.host),p:1}]);return;}
+    hits(true);
+  }
   await line(f(t.start,{u:n.host}));
   var res=await psiWithProgress(n.url);
   if(res.err){await problem(res.err,n.host);return;}
   var r=analyze(res.data);r.at=Date.now();cachePut(n.host,r);
-  await report(r,n.host);
+  var aiP=q&&q.ok?api('/ai',{host:n.host,url:n.url,lang:lang,k:ownerKey(),sc:r.sc,issues:issueTexts(r),shot:r.shot||''},45000):null;
+  await report(r,n.host,'',aiP,q);
+}
+function issueTexts(r){
+  var a=r.issues.map(function(k){return t.I[k];}).concat(r.extra||[]);
+  return a.filter(Boolean).slice(0,6);
+}
+// "Limit reached": typed like the intro, then the way to the full analysis
+async function limitScreen(q,host){
+  var n=q.max||3;
+  gap();await line([t.lim[0],'big'],28);
+  await line(f(t.lim[1],{n:n}),16);
+  await line(t.lim[2],16);
+  actions([{t:t.bFull,href:botLink(host),p:1}]);
+}
+// AI tester block: spinner while Claude looks at the site, then its findings
+async function aiBlock(aiP,r,host){
+  gap();
+  var el=document.createElement('div');el.className='ss-l b';el.setAttribute('aria-hidden','true');out.appendChild(el);say(t.ai.h);
+  var done=false,res=null,t0=Date.now(),i=0,fr='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+  if(aiP&&aiP.then)aiP.then(function(x){res=x;done=true;});else{res=aiP;done=true;}
+  while(!done){el.textContent=(RM?'…':fr[i++%fr.length])+' '+t.ai.h+' · '+Math.floor((Date.now()-t0)/1000)+' s';scroll();await sleep(200);}
+  var ai=res&&res.ai;
+  if(!ai){el.className='ss-l d';el.textContent=t.ai.no;return;}
+  if(!r.ai){r.ai=ai;cachePut(host,r);}
+  await showAi(ai,el);
+}
+async function showAi(ai,el){
+  if(el)el.textContent=t.ai.h;else{gap();await line([t.ai.h,'b'],0);}
+  var n=Math.max(1,Math.min(10,Math.round(+ai.impression||0)));
+  await line([f(t.ai.imp,{n:n}),n>=8?'':n>=5?'w':'r']);
+  if(ai.verdict)await line(String(ai.verdict));
+  for(var b=0;b<Math.min(5,(ai.bugs||[]).length);b++)await line([['  ✗ ','r'],[String(ai.bugs[b])]]);
+  if(ai.first_fix)await line([[t.ai.first,'b'],[String(ai.first_fix)]]);
 }
 
 async function psiWithProgress(url){
@@ -339,7 +405,7 @@ async function problem(err,host){
   }
   var m={down:t.down,quota:t.quota,slow:t.slowNet,key:t.keybad,fail:t.fail}[err]||t.fail;
   await line([m,'w']);
-  actions([{t:t.bAgain,fn:again},{t:t.bTg,href:tgLink(t.msg0)}]);
+  actions([{t:t.bAgain,fn:again},{t:t.bTg,href:botLink(host)}]);
 }
 function again(){inp.focus();}
 
@@ -433,7 +499,7 @@ function analyze(L){
 }
 function grade(v,isPerf){return v==null?['—','d']:v>=90?[t.G.good,'']:v>=50?[t.G.mid,'w']:[isPerf?t.G.slow:t.G.bad,'r'];}
 
-async function report(r,host,note){
+async function report(r,host,note,aiP,q){
   var sc=r.sc,w=W();
   if(note)await line([note,'d'],0);
   gap();
@@ -451,24 +517,32 @@ async function report(r,host,note){
   var gs=r.groups.filter(function(g){return T.ru.F[g];});
   if(gs.length){
     gap();await line([t.fixes,'b']);
-    for(var q=0;q<gs.length;q++){var lab2=t.F[gs[q]];await line([['  '+(q+1)+'. '+lab2],[dots(lab2,w+6),'d'],['~'+PRICE[gs[q]]+'\u00a0€','w nw']],10);}
+    for(var fi=0;fi<gs.length;fi++){var lab2=t.F[gs[fi]];await line([['  '+(fi+1)+'. '+lab2],[dots(lab2,w+6),'d'],['~'+PRICE[gs[fi]]+'\u00a0€','w nw']],10);}
     if(avg<70){var lab3=t.orNew;await line([['  '+lab3],[dots(lab3,w+9),'d'],[t.from+'\u00a0'+PRICE.site+'\u00a0€','w nw']],10);}
     await line([t.approx,'d']);
   }
+  if(aiP)await aiBlock(aiP,r,host);
+  else if(r.ai)await showAi(r.ai);
   gap();
-  var good=avg>=90&&(sc.perf==null||sc.perf>=90)&&!gs.length;
-  await line([sc.perf!=null&&sc.perf<50?t.vBad:good?t.vGood:t.vMid,'b']);
+  var good=avg>=90&&(sc.perf==null||sc.perf>=90)&&!gs.length&&!(r.ai&&r.ai.impression<8);
+  await line([sc.perf!=null&&sc.perf<50?t.vBad:r.ai&&r.ai.impression<=4?t.vAi:good?t.vGood:t.vMid,'b']);
   gap();
   await line([['> ','d'],[good?t.offerGood:t.offer]]);
-  var msg=f(good?t.msgG:t.msg,{u:host,p:sc.perf==null?'—':sc.perf,s:sc.seo==null?'—':sc.seo,a:sc.a11y==null?'—':sc.a11y});
-  actions([{t:t.bTg,href:tgLink(msg),p:1},{t:t.bAgain,fn:again},{t:t.bPrice,fn:function(){run('price');}}]);
+  if(API||r.ai){gap();await line([t.ai.lock,'d']);}
+  if(q&&q.left!=null)await line([f(t.left,{n:q.left,m:q.max||3}),'d']);
+  actions([{t:t.bFull,href:botLink(host),p:1},{t:t.bAgain,fn:again},{t:t.bPrice,fn:function(){run('price');}}]);
 }
 function avgOf(sc){var a=[sc.perf,sc.seo,sc.a11y,sc.bp].filter(function(x){return x!=null;});return a.length?a.reduce(function(s,x){return s+x;},0)/a.length:0;}
 
+var DEMO_AI={
+ ru:{impression:5,verdict:'Сразу не понятно, что это за бизнес и как записаться.',bugs:['Кнопка «Записаться» видна только после прокрутки.','На первом экране нет телефона и адреса.','Баннер cookie закрывает половину экрана.'],first_fix:'Поставить кнопку записи и телефон на первый экран.'},
+ de:{impression:5,verdict:'Auf den ersten Blick ist unklar, was das Geschäft anbietet und wie man bucht.',bugs:['Der Button „Termin buchen“ erscheint erst nach dem Scrollen.','Kein Telefon und keine Adresse auf dem ersten Bildschirm.','Das Cookie-Banner verdeckt den halben Bildschirm.'],first_fix:'Buchungs-Button und Telefon auf den ersten Bildschirm holen.'},
+ en:{impression:5,verdict:'At first glance it is unclear what the business offers and how to book.',bugs:['The “Book now” button only shows after scrolling.','No phone number or address on the first screen.','The cookie banner covers half the screen.'],first_fix:'Put the booking button and phone number on the first screen.'}
+};
 async function demo(){
   await line([t.demo,'w']);
   await line(f(t.start,{u:'example.com'}));
-  await report({sc:{perf:38,seo:71,a11y:64,bp:78},issues:['images','code','desc','contrast'],extra:[],groups:['speed','seo','a11y'],lcp:{ru:'6,2 с',de:'6,2 s',en:'6.2 s'}[lang],lcpMs:6200,shot:''},'example.com');
+  await report({sc:{perf:38,seo:71,a11y:64,bp:78},issues:['images','code','desc','contrast'],extra:[],groups:['speed','seo','a11y'],lcp:{ru:'6,2 с',de:'6,2 s',en:'6.2 s'}[lang],lcpMs:6200,shot:'',ai:DEMO_AI[lang]},'example.com');
 }
 
 /* ===== Matrix-like rain of code glyphs (own glyph set) ===== */
